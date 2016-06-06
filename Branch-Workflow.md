@@ -11,9 +11,11 @@ Working on `qgis_server` features / code:
 1. Code in your on fork / branch.
 2. After you finished, make a PR to `qgis_server` branch in `kartoza` repository.
 3. After making sure there is no conflict, merge the PR to `qgis_server` branch.
-4. Create a PR to `develop` branch from `kartoza`'s `qgis_server` branch.
-5. After making sure there is no conflict, merge the PR to `develop` branch.
-6. Update the server, using `git fetch origin` and `git checkout origin/develop`. *origin is alias for kartoza remote repository.
+4. Create a local new branch (e.g. `temp_develop` or `develop`) which check out from `kartoza/develop`
+5. Merge `kartoza/qgis_server` to this branch.
+6. Create a PR to `kartoza/develop` branch from this branch.
+7. After making sure there is no conflict, merge the PR to `develop` branch.
+8. Update the server, using `git fetch origin` and `git checkout origin/develop`. *origin is alias for kartoza remote repository.
 
 
 Working on `geosafe` features / code:
@@ -21,10 +23,12 @@ Working on `geosafe` features / code:
 1. Code in your on fork / branch.
 2. After you finished, make a PR to `geosafe` branch in `kartoza` repository.
 3. After making sure there is no conflict, merge the PR to `geosafe ` branch.
-4. Create a PR to `develop` branch from `kartoza`'s `geosafe ` branch.
-5. After making sure there is no conflict, merge the PR to `develop` branch.
-6. Update the server, using `git fetch origin` and `git checkout origin/develop`. *origin is alias for kartoza remote repository.
-7. If you need some `qgis_server` functionality, please take it from `kartoza/develop`.
+4. Create a local new branch (e.g. `temp_develop` or `develop`) which check out from `kartoza/develop`
+5. Merge `kartoza/geosafe` to this branch.
+6. Create a PR to `kartoza/develop` branch from this branch.
+7. After making sure there is no conflict, merge the PR to `develop` branch.
+8. Update the server, using `git fetch origin` and `git checkout origin/develop`. *origin is alias for kartoza remote repository.
+9. If you need some `qgis_server` functionality, please take it from `kartoza/develop`.
 
 
 ## Notes
