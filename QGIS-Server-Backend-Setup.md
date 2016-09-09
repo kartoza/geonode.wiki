@@ -1,265 +1,337 @@
-## Install Geonode on Kartoza5:
+# I.Geonode with QGIS Server
+The first task is to get Geonode working with a QGIS Server backend.
+## Setup
+* Ubuntu 16.04 xenial
+* Geonode kartoza/geonode, qgis_server branch in `/home/data`  
+* QGIS 2.14.3
+* PostgreSQL 9.5
+* GDAL 1.11.3
+* Django 1.8.7
+* Toolbox : `apt-get install git python-pip python-virtualenv`
 
-1. Firewall config
+## Apache
+* `apt-get install apache2 libapache2-mod-wsgi `
 
+## QGIS Server and the plugin OTF-Project
+* QGIS Server  
 ```
-To                         Action      From
---                         ------      ----
-8697                       ALLOW       Anywhere  # ssh
-80                         ALLOW       Anywhere  # nginx
-443                        ALLOW       Anywhere  # nginx ssl
-25/tcp                     ALLOW       Anywhere  # smtp
-8080/tcp                   ALLOW       Anywhere  # geoserver 
-9993/tcp                   ALLOW       Anywhere  # apache2
-```
-
-
-1. Install requirement packages
-
-  ```
-sudo apt-get update
-sudo apt-get install -y build-essential libxml2-dev libxslt1-dev libpq-dev zlib1g-dev
-sudo apt-get install -y python-dev python-imaging python-lxml python-pyproj python-shapely python-nose python-httplib2 python-pip python-software-properties
-sudo apt-get install -y --force-yes openjdk-6-jdk ant maven2 --no-install-recommends
-sudo apt-get install -y git gettext
-  ```
-
-2. Install Postgresql (https://wiki.postgresql.org/wiki/Apt)
-
-  ```
-sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-sudo apt-get install wget ca-certificates
-wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-sudo apt-get update
-sudo apt-get install postgresql-9.4 pgadmin3
-sudo passwd postgres  # I change it to "liamsi"
-  ```
-
-3. Create geonode role and database
-
-  ```
-su postgres
-createdb geonode
-psql
-  ```
-
-  In postgres's shell:
-
-  ```
-postgres=#
-postgres=# \password postgres
-postgres=# CREATE USER geonode WITH PASSWORD 'geonode'; # should be same as password in setting.py
-postgres=# GRANT ALL PRIVILEGES ON DATABASE "geonode" to geonode;
-postgres=# \q
-exit # back to your user
-  ```
-
-4. Setup virtual environment
-
-  ```
-export VIRTUALENVWRAPPER_PYTHON=/usr/bin/python
-export WORKON_HOME=~/.venvs
-source /usr/local/bin/virtualenvwrapper.sh
-export PIP_DOWNLOAD_CACHE=$HOME/.pip-downloads
-# Or put those lines in bashrc file, and source it
-mkvirtualenv geonode
-workon geonode
-  ```
-
-5. Get the code
-
-  ```
-cd /home/web/
-git clone https://github.com/kartoza/geonode.git
-  ```
-
-6. Add Nodejs PPA and other tools required for static development https://nodejs.org/en/download/package-manager/#debian-and-ubuntu-based-linux-distributions
-  ```
-sudo apt-get install curl
-sudo curl --silent --location https://deb.nodesource.com/setup_4.x | sudo bash -
-sudo apt-get install nodejs
-cd /home/web/geonode/geonode/static/
-npm install --save-dev
-  ```
-
-7. sudo apt-get install libjpeg-dev
-8. cd /home/web/
-9. pip install -e geonode
-10. Install java-7 (http://andrewelkins.com/blog/2013/08/26/how-to-install-java-7-on-debian-oracle-sucks/_)
-
-  ```
-sudo su -
-echo "deb http://ppa.launchpad.net/webupd8team/java/ubuntu precise main" | tee -a /etc/apt/sources.list
-echo "deb-src http://ppa.launchpad.net/webupd8team/java/ubuntu precise main" | tee -a /etc/apt/sources.list
-apt-key adv --keyserver keyserver.ubuntu.com --recv-keys EEA14886
+echo 'deb http://qgis.org/debian xenial main' >> /etc/apt/sources.list 
 apt-get update
-sudo apt-get install oracle-java7-installer
+apt-get install qgis-server python-qgis libapache2-mod-fcgid
+```
+I got this problem with libapache2-mod-fcgid: 
+```
+perl: warning: Setting locale failed.
+perl: warning: Please check that your locale settings:
+        LANGUAGE = "en_ZA:en",
+        LC_ALL = (unset),
+        LC_TIME = "fr_FR.UTF-8",
+        LC_MONETARY = "fr_FR.UTF-8",
+        LC_ADDRESS = "fr_FR.UTF-8",
+        LC_TELEPHONE = "fr_FR.UTF-8",
+        LC_NAME = "fr_FR.UTF-8",
+        LC_MEASUREMENT = "fr_FR.UTF-8",
+        LC_IDENTIFICATION = "fr_FR.UTF-8",
+        LC_NUMERIC = "fr_FR.UTF-8",
+        LC_PAPER = "fr_FR.UTF-8",
+        LANG = "en_ZA.UTF-8"
+    are supported and installed on your system.
+perl: warning: Falling back to a fallback locale ("en_ZA.UTF-8").
+locale: Cannot set LC_ALL to default locale: No such file or directory
+```
+So to fix this problem :  
+`export LC_ALL="C"`  
+Maybe : 
+```
+export LC_ALL="en_US.UTF-8"
+export LC_CTYPE="en_US.UTF-8"
+sudo dpkg-reconfigure locales
+```
+
+
+* Let's configure Apache for QGIS Server
+```
+a2enmod fcgid
+a2enconf serve-cgi-bin 
+```
+
+* OTF Project, a plugin for QGIS Server  
+```
+sudo mkdir -p /opt/qgis-server/plugins
+cd /opt/qgis-server/plugins
+git clone https://github.com/kartoza/otf-project.git
+cd otf-project/ && git checkout 0a44fa4ccc40a5645af7d4349c63b9bb2f995595 && cd ..
+```
+Edit Apache, this is just a test configuration **as we will override these settings later with django**:
+`vim /etc/apache2/sites-available/001-qgis-server.conf`  
+
+Copy/paste with changing directory (check the other apache config below)
+```
+<VirtualHost *:80>
+  ServerAdmin webmaster@localhost
+  DocumentRoot /var/www/html
+
+  ErrorLog ${APACHE_LOG_DIR}/qgis-server-error.log
+  CustomLog ${APACHE_LOG_DIR}/qgis-server-access.log combined
+
+  FcgidIOTimeout 120
+  FcgidInitialEnv LC_ALL "en_US.UTF-8"
+  FcgidInitialEnv PYTHONIOENCODING UTF-8
+  FcgidInitialEnv LANG "en_US.UTF-8"
+  FcgidInitialEnv QGIS_DEBUG 1
+  FcgidInitialEnv QGIS_SERVER_LOG_FILE /tmp/qgis-000.log
+  FcgidInitialEnv QGIS_SERVER_LOG_LEVEL 0
+  FcgidInitialEnv QGIS_PLUGINPATH "/opt/qgis-server/plugins"
+
+  ScriptAlias /cgi-bin/ /usr/lib/cgi-bin/
+  <Directory "/usr/lib/cgi-bin">
+      AllowOverride All
+      Options +ExecCGI -MultiViews +FollowSymLinks
+      # for apache2 > 2.4
+      Require all granted
+      #Allow from all
+  </Directory>
+ </VirtualHost>
+```  
+```
+a2dissite 000-default
+a2ensite 001-qgis-server
+service apache2 restart
+```
+
+* Checking that QGIS Server is running : 
+`http://humanitarian.kartoza.com/cgi-bin/qgis_mapserv.fcgi` should give : 
+```
+<ServiceExceptionReport version="1.3.0"><ServiceException code="Service configuration error">Service unknown or unsupported</ServiceException></ServiceExceptionReport>
+```
+* Checking that OTF plugin is working in QGIS :
+`http://humanitarian.kartoza.com/cgi-bin/qgis_mapserv.fcgi?SERVICE=MAPCOMPOSITION` should give : 
+`PROJECT is missing.`
+
+## PostgreSQL
+* PostgreSQL  
+`apt-get install postgresql postgresql-contrib`  
+
+Username and password should be set in ansible.
+Configuration : 
+```
+sudo -u postgres createuser -P geonode` # password `geonode`
+sudo -u postgres createdb -O geonode geonode
+exit
+```
+
+Edit `/etc/postgresql/9.5/main/pg_hba.conf`  
+Replace : 
+```
+# "local" is for Unix domain socket connections only
+local   all             all                                     peer 
+```
+by
+```
+# "local" is for Unix domain socket connections only
+local   all             all                                     md5 
+```
+Edit `/etc/postgresql/9.5/main/postgresql.conf`  
+Replace `port = 5433` by `port = 5432`  
+
+`service postgresql restart`  
+
+## Geonode [from geonode doc](http://docs.geonode.org/en/master/tutorials/admin/install/custom_install.html#configure-manually):      
+
+`apt-get install gcc gdal-bin gettext libgeos-dev libjpeg-dev libpng-dev libpq-dev libproj-dev libxml2-dev libxslt-dev python-dev python-gdal python-imaging python-pastescript python-psycopg2 python-urlgrabber`
+
+### Virtualenv and GIT : 
+Next block updated for **ANSIBLE**
+```
+cd /home/data  
+virtualenv venv --system-site-packages # virtualenv -p /usr/bin/python venv --system-site-packages
+source venv/bin/activate
+git clone --depth 1 https://github.com/geonode/geonode.git
+```
+* Now, we are inside the virtualenv  
+
+Without sudo : 
+Next block updated for **ANSIBLE**
+```
+This needs to be executed in the /home/data/geonode directory:
+pip install pip==8.1.1 # There is a problem with 8.1.2 provided by default, we need to downgrade.  
+pip install -e .
+pip install https://github.com/kartoza/geonode_qgis_server/archive/develop.zip
+```
+We have some expected failures with these commands, but we need them.
+``` 
+This also needs to be executed in the /home/data/geonode directory:
+
+python manage.py migrate base # Expected failure
+python manage.py migrate layers # Expected failure
+python manage.py syncdb
+```
+```
+python manage.py createsuperuser # geonode geonode, need to be setup by the user in the ansible script
+python manage.py collectstatic
+```
+In the virtualenv, check that `python -c "from osgeo import gdal; print gdal.__version__"` is working : 1.11.3
+
+### Geonode settings and permissions 
+```
+cd /home/data/geonode/geonode
+cp local_settings.py.qgis.sample local_settings.py
+```
+
+In `local_settings.py` : 
+  * Change `TIME_ZONE = 'America/Chicago'` to the good timezone : `Africa/Johannesburg`
+  * Change `SITEURL = 'http://localhost:8000/` to your domain.
+  * If the user/password for DB is different than geonode/geonode, you need to update the credentials too.
+These settings should be in the ansible script.
+
+In `settings.py` : 
+  * Comment the line 'geoserver' in the INSTALLED_APPS.
+  * Uncomment the line 'qgis_server' in the INSTALLED_APPS.
+
+Geonode will check if the OS environment variable `DEBUG` is present. The ansible script should set this variable using a ansible variable. True or False.
+
+Give right to QGIS Server to write in the directory.
+```
+sudo chown www-data -R /home/data/geonode/geonode/qgis_layer
+sudo mkdir -p /home/data/geonode/geonode/qgis_tiles
+sudo chown www-data -R /home/data/geonode/geonode/qgis_tiles
+sudo mkdir -p /home/data/geonode/geonode/uploaded
+sudo chown www-data -R /home/data/geonode/geonode/uploaded
+```
+
+## Geonode and apache
+Edit `sudo nano /etc/apache2/sites-available/000-default.conf`  
+The name of the WSGI process `geonode-wsgi`, `ServerName` and `ServerAdmin` need to be setup by the user in the ansible script with some ansible variables.
+
+```
+<VirtualHost *:80>
+        ServerName www.YOUR_SERVER.com
+
+        ServerAdmin webmaster@localhost
+        DocumentRoot /var/www/html
+
+        #LogLevel info ssl:warn
+
+        ErrorLog ${APACHE_LOG_DIR}/error.log
+        CustomLog ${APACHE_LOG_DIR}/access.log combined
+
+        Alias /static /home/data/geonode/geonode/static_root/
+        <Directory /home/data/geonode/geonode/static_root>
+           Require all granted
+        </Directory>
+
+        <Directory /home/data/geonode/geonode>
+           <Files wsgi.py>
+               Require all granted
+           </Files>
+        </Directory>
+
+        WSGIDaemonProcess geonode-wsgi python-home=/home/data/venv python-path=/home/data/geonode
+        WSGIProcessGroup geonode-wsgi
+        WSGIScriptAlias / /home/data/geonode/geonode/wsgi.py
+
+        # ErrorLog ${APACHE_LOG_DIR}/qgis-server-error.log
+        # CustomLog ${APACHE_LOG_DIR}/qgis-server-access.log combined
+
+        FcgidIOTimeout 120
+        FcgidInitialEnv LC_ALL "en_US.UTF-8"
+        FcgidInitialEnv PYTHONIOENCODING UTF-8
+        FcgidInitialEnv LANG "en_US.UTF-8"
+        FcgidInitialEnv QGIS_DEBUG 1
+        FcgidInitialEnv QGIS_SERVER_LOG_FILE /var/log/qgis-server.log-000.log
+        FcgidInitialEnv QGIS_SERVER_LOG_LEVEL 0
+        FcgidInitialEnv QGIS_PLUGINPATH "/opt/qgis-server/plugins"
+
+        ScriptAlias /cgi-bin/ /usr/lib/cgi-bin/
+        <Directory "/usr/lib/cgi-bin">
+           AllowOverride All
+           Options +ExecCGI -MultiViews +FollowSymLinks
+           Require all granted
+        </Directory>
+
+        #Include conf-available/serve-cgi-bin.conf
+</VirtualHost>
+```
+```
+sudo a2dissite 001-qgis-server
+sudo a2ensite 000-default
+sudo service apache2 reload
+```
+
+# II. Geonode with GeoSAFE
+We need another Ansible script for that part. This work needs Geonode working with the QGIS backend.
+Use geonode that contains QGIS Server that we setup previously. Make sure python is from virtualenv we set up earlier, so it have access to geonode package, osgeo, and celery.
+
+## A. InaSAFE Headless
+
+This is to setup InaSAFE Headless, which is a system GeoSAFE needed to calculate InaSAFE analysis.
+
+## Setting up a celery broker
+
+* Install Redis
+
+  Now it is included by default in ubuntu xenial package.
+
+  ```
+sudo apt-get install redis-server
+pip install redis celery[redis]
   ```
 
-11. Install osgeo in virtual environment
+## Setup webserver to use as deployment server for analysis result
 
-  ```
-sudo apt-get -y install libgdal-dev python-gdal # libgdal1h is not available in wheezy
-# Check GDAL installed in host env
-deactivate geonode
-python -c "from osgeo import gdal; print gdal.\_\_version\_\_"
-# finish checking
-workon geonode
-cd ~/.venv/geonode
-mkdir build
-pip install --download build GDAL==1.9.0
-cd build
-tar -xvzf GDAL-1.9.0.tar.gz
-vim GDAL-1.9.0/setup.cfg
-# Replace `gdal_config = ../../apps/gdal-config` with `gdal_config = /usr/bin/gdal-config`
-cd GDAL-1.9.0
-python setup.py build_ext --include-dirs=/usr/include/gdal
-python setup.py install
-# Check GDAL installed in virtual environment
-cd /
-python -c "from osgeo import gdal; print gdal.\_\_version\_\_"
-  ```
-
-18. Run geonode
-    - paver setup
-    - paver start (or paver start -b ip_address:port)
-
-19. Run django (optionally, independently)
-    - paver start_django # to start
-    - paver stop_django # to stop
-
-***
-
-## Install redis
-
-1. Download and install Redis
-    - wget http://download.redis.io/redis-stable.tar.gz
-    - tar xvzf redis-stable.tar.gz
-    - cd redis-stable
-    - make
-    - make test # to test
-    - if make test fails, because you didn't have tcl installed. Install it first
-        - apt-get install tcl
-    - make install # to copy redis-server and redis-cli to bin dir
-2. Install as a daemon
-    - Choose a port number, usually 6379. Every PORT text in the command means this number
-    - sudo mkdir /etc/redis /var/redis # create daemon conf and data dir
-    - sudo cp utils/redis_init_script /etc/init.d/redis_PORT
-    - Edit /etc/init.d/redis_PORT and make sure REDISPORT var is assigned the correct port
-    - sudo cp redis.conf /etc/redis/PORT.conf # copy conf file
-    - sudo mkdir /var/redis/PORT # create db directory
-    - Edit the configuration file, making sure to perform the following changes:
-      - Set daemonize to yes (by default it is set to no).
-      - Set the pidfile to /var/run/redis_PORT.pid (modify the port if needed).
-      - Change the port accordingly.
-      - Set your preferred loglevel.
-      - Set the logfile to /var/log/redis_PORT.log
-      - Set the dir to /var/redis/PORT (very important step!)
-    - sudo update-rc.d redis_PORT defaults # Update runlevel daemon
-3. Run daemon
-    - /etc/init.d/redis_PORT start
-4. Test connection using redis-cli
-    - redis-cli -p PORT # will enter redis-cli, subsequent command will be from redis-cli
-    - ping # should return PONG
-    - save # should return OK
-    - shutdown # shutting down redis-server
-
-***
-
-## Install celery for geonode
-
-1. Install celery using pip as default root user
-    - sudo pip install celery django-celery celery[redis] # because we use redis broker
-2. All of the celery client configuration are already written in the geonode/settings.py . Check the BROKER_URL to make sure it is relevant with local redis installation (relevant port number). To override the settings, simply create geonode/local_settings.py and override relevant settings.
-   ```
-# App specific
-# Geosafe - Celery
-BROKER_URL = 'redis://localhost:6379/0'
-CELERY_RESULT_BACKEND = BROKER_URL
-CELERY_ALWAYS_EAGER = False
-CELERY_EAGER_PROPAGATES_EXCEPTIONS = True
-CELERY_IGNORE_RESULT = False
-CELERY_SEND_EVENTS = True
-CELERY_TASK_RESULT_EXPIRES = 24 * 3600
-CELERY_DISABLE_RATE_LIMITS = True
-CELERY_DEFAULT_QUEUE = "default"
-CELERY_DEFAULT_EXCHANGE = "default"
-CELERY_DEFAULT_EXCHANGE_TYPE = "direct"
-CELERY_DEFAULT_ROUTING_KEY = "default"
-CELERY_CREATE_MISSING_QUEUES = True
-
-from kombu import Queue
-
-CELERY_QUEUES = [
-    Queue('default', routing_key='default'),
-    Queue('cleanup', routing_key='cleanup'),
-    Queue('update', routing_key='update'),
-    Queue('email', routing_key='email'),
-    Queue('inasafe-headless', routing_key='inasafe-headless'),
-    Queue('geosafe', routing_key='geosafe'),
-]
-
-import djcelery
-djcelery.setup_loader()
-
-# base url used to resolve layer files accessed by InaSAFE Headless
-# This is used so InaSAFE Headless can get the url of the layer files
-# supplied by Geonode for the analysis (InaSAFE Headless can receive
-# input layer in URL form).
-# Set this to base url of the geonode server.
-GEONODE_BASE_URL = 'http://geonode.kartoza.com/'
-   ```
-
-   We also need to fill celery configuration for InaSAFE Headless and Geonode integration. Assign environment variable for the InaSAFE Headless Broker URL (can be done using sourcing script). This broker is used for communication with InaSAFE Headless. It can be a different broker or the same with Geonode's internal celery broker specified above.
+1. Install Apache as webserver (should already be done in previous step)
+2. Define two ansible variable, with this value (the following is not a command, but just the context for the next part)
 
    ```
-#!/bin/bash
-export INASAFE_HEADLESS_BROKER_HOST=redis://localhost:6379/0
+DEPLOY_OUTPUT_DIR=/var/www/html/geosafe/inasafe-headless
+SERVER_NAME=http://inasafe-headless.kartoza.com # (Whatever the server domain name where apache is)
+DEPLOY_OUTPUT_URL=SERVER_NAME/inasafe-headless
+DOCUMENT_ROOT=/var/www/html/geosafe
    ```
 
-   Additionally, you can put the configuration in geosafe/tasks/headless/celeryconfig.py to override the settings.
+3. Put site configuration. Use the value we set defined previously. DOCUMENT_ROOT is DEPLOY_OUTPUT_DIR up one level. Put it on /etc/apache2/sites-available as 000-inasafe-headless.conf
 
    ```
-BROKER_URL = 'redis://localhost:6379/0'
-CELERY_RESULT_BACKEND = BROKER_URL
+<VirtualHost *:80>
+	ServerName SERVER_NAME
+
+	ServerAdmin webmaster@localhost
+	DocumentRoot DOCUMENT_ROOT
+
+</VirtualHost>
    ```
-   
-   This is a more preferred way to do it, because it is quite verbose.
 
-3. Install celery worker as daemon
-    - sudo ln -s \`pwd\`/scripts/celery/celeryd /etc/init.d/celeryd
-    - sudo ln -s \`pwd\`/scripts/celery/celeryd-default /etc/default/celeryd
-    - Modify /etc/default/celeryd, variable: CELERY_APP="geosafe" and CELERYD_CHDIR=(root directory of geonode)
-    - sudo useradd -M celery && sudo usermod -L celery && sudo usermod -aG celery celery # Create user and group celery, make it non login
-    - make sure to create /var/log/celery and /var/run/celery directory, and own it to celery user using chown
-        - sudo mkdir /var/log/celery /var/run/celery
-        - sudo chown celery:celery /var/log/celery /var/run/celery
-        - sudo chmod 775 /var/log/celery /var/run/celery # to make sure member of groups can have write access
-    - Now you can start celery worker using your own login name. To make sure, add your user to celery group
-        - sudo usermod -aG celery <username>
-        - newgrp celery # apply changes in your current shell, now you are in celery group
-        - groups <username> # make sure you are listed here as celery member
-    - run a worker:
-        - celery multi [start/restart] worker1 -A geosafe --pidfile="/var/run/celery/%n.pid" --logfile="/var/log/celery/%n.log"
-    - stopping a worker:
-        - celery multi stopwait worker1 --pidfile="/var/run/celery/%n.pid"
-4. You can run celery worker directly. Easier for development purposes. This will attach terminal to process.
-    - celery -A geosafe worker -l info -Q default,cleanup,email,delete,geosafe
+4. Make sure Apache can read DEPLOY_OUTPUT_DIR
 
-***
+   ```
+sudo chgrp -R www-data DEPLOY_OUTPUT_DIR
+sudo chmod -R +r DEPLOY_OUTPUT_DIR
+   ```
+5. Enable site
 
-## Install InaSAFE-headless
+   ```
+a2ensite 000-inasafe-headless.conf
+sudo service apache2 reload
+   ```
 
-1. Clone InaSAFE-headless 
-    - git clone https://github.com/lucernae/inasafe-headless.git
-2. Clone inasafe src directory:
-    - cd deployment
-    - ./setup.sh checkout develop # or other branch name
-3. If you want, you can checkout specific branch or tag from src/inasafe directory yourself. For example, from lucernae/develop_functionality
-    - cd src/inasafe
-    - git remote add lucernae https://github.com/lucernae/inasafe.git
-    - git fetch lucernae && git checkout lucernae/develop_functionality
-4. Override celery app configuration as needed. Configuration file is located at src/inasafe/headless/celeryconfig.py
+## Setup InaSAFE Headless
+
+1. Create a working directory for InaSAFE Headless, for now we will call it [root]. Perhaps in /home/src ?
+
+   ```
+mkdir -p /home/src
+cd /home/src
+   ```
+
+2. Checkout InaSAFE develop branch:
+
+   ```
+git clone https://github.com/inasafe/inasafe.git
+   ```
+
+3. Use [root]/headless/celeryconfig_sample.py as template. The file result will be [root]/headless/celeryconfig.py
+
+4. Sample configuration for production instance. Don't forget to fill in DEPLOY_OUTPUT_DIR and DEPLOY_OUTPUT_URL using values we setup in the previous step. Just replace the value using ansible templating.
 
    ```
 # fill broker url with the same broker used for InaSAFE-headless in geonode
@@ -276,149 +348,73 @@ CELERYD_CONCURRENCY = 1
 
 # Directory to store analysis result of celery tasks
 # This directory will be hosted by webserver (Apache or Nginx)
-DEPLOY_OUTPUT_DIR = '/home/web/public_shares/geonode/headless'
+DEPLOY_OUTPUT_DIR = '/var/www/html/geosafe/inasafe-headless'
 # Base url of the hosted analysis result of celery tasks
 # Match it with the same hosted url of the webserver
-DEPLOY_OUTPUT_URL = 'drop.kartoza.com/geonode/headless'
+DEPLOY_OUTPUT_URL = 'http://inasafe-headless.kartoza.com/geosafe/inasafe-headless'
    ```
 
-5. Install and run simple static webserver to host analysis results. Update relevant configuration of **DEPLOY_OUTPUT_DIR** and **DEPLOY_OUTPUT_URL**. Web server is used to host analysis results. After performing the analysis, InaSAFE Headless needs to store the results somewhere so geonode or whatever entity who request the analysis can get the result via web url. So, this web server is just a simple one to serve that particular url that InaSAFE Headless gave to geonode (via celery tasks). Set **DEPLOY_OUTPUT_DIR** to a physical directory in the server where InaSAFE Headless can write the result to. Set **DEPLOY_OUTPUT_URL** to a base url where that directory will be served by this web server. See example above for staging server for more clarity.
+5. Create new user called inasafe-headless. Assign to group www-data. Own DEPLOY_OUTPUT_DIR
 
-6. Run celery worker for InaSAFE-headless (you can adapt the method used for celery used for geonode). If you use the same broker for celery-geonode, make sure to specify the queue name (inasafe-headless) so it doesn't clash with celery-geonode.
-    - cd src/inasafe/
-    - celery -A headless.celery_app worker -Q inasafe-headless -l info
-
-7. If you are running in a headless environment (without graphics), then you need to execute command for step 6 using xvfb:
-    - xvfb-run -a --server-args="-screen 0, 1024x768x24" celery -A headless.celery_app worker -Q inasafe-headless -l info
-
-***
-
-## Nginx Configuration
-1. cd /etc/nginx/sites-enabled
-2. sudo ln -s /home/web/geonode/geosafe/geonode.kartoza.nginx.conf .
-3. sudo nginx -t (for testing)
-4. sudo service nginx restart (restarting nginx to apply the configuration)
-
-***
-
-## Deploy QGIS Server with Apache.
-You can read how to deploy qgis-server with Apache in http://hub.qgis.org/projects/quantum-gis/wiki/QGIS_Server_Tutorial#Webserver-configuration
-
-If apache still returns 404 error, then try to enable cgi by doing this:
-
-```
-a2enmod cgi
-a2enmod cgid
-a2enmod fcgid
-```
-
-This happens because default apache conf contains include guard for including CGI.
-
-***
-## Set up the qgis server plugin
-We want to install the plugin to `/home/web/qgis_server_plugins`.
-The plugin is hosted here : 
-* https://github.com/Gustry/otf-project
-
-1. `mkdir /home/web/qgis_server_plugins`
-2. `cd /home/web/qgis_server_plugins`
-3. `git clone https://github.com/Gustry/otf-project.git`
-
-Configure apache for the plugin : 
-Edit your apache configuration file where you are using qgis server
-
-```
-# If you are using Fcgid
-FcgidInitialEnv LC_ALL "en_US.UTF-8"
-FcgidInitialEnv PYTHONIOENCODING UTF-8
-FcgidInitialEnv LANG "en_US.UTF-8"
-FcgidInitialEnv QGIS_DEBUG 1
-FcgidInitialEnv QGIS_SERVER_LOG_FILE /tmp/qgis.log
-FcgidInitialEnv QGIS_SERVER_LOG_LEVEL 0
-FcgidInitialEnv QGIS_PLUGINPATH "/home/web/qgis_server_plugins"
-
-# For simple CGI: ignored by fcgid
-SetEnv QGIS_DEBUG 1
-SetEnv QGIS_SERVER_LOG_FILE /tmp/qgis.log
-SetEnv QGIS_SERVER_LOG_LEVEL 0
-SetEnv QGIS_PLUGINPATH "/home/web/qgis_server_plugins"
-```
-
-Set write permission to the apache user. (we should find better here) : 
-
-`sudo chmod 777 -R /home/web/geonode/geonode/qgis_layer`
-
-Restart apache
-
-`sudo service apache2 restart`
-
-More informations how to install qgis server plugins : 
-* http://www.itopen.it/qgis-server-python-plugins-tutorial/
-* http://www.itopen.it/qgis-server-python-plugins-ubuntu-setup/
-
-***
-## Set Up Geonode to work with QGIS Server
-1. Add `'geonode.qgis_server'` in GEONODE_APPS in `settings.py` file
-2. Comment out 'geonode.geoserver' in GEONODE_APPS in `settings.py` file
-3. Add this in your `local_settings.py`
-   
-   Set `leaflet` as you default preview library.
-   ```python
-# Default preview library
-LAYER_PREVIEW_LIBRARY = 'leaflet'
-```
-   Configurations for qgis_server django app. Most of them are merely location of certain files, beside the `qgis_server_url`. It's the url of your qgis-server.
-   In our case, we use apache, and we set it to listen to another port, 9995 (since nginx has already taken port 80).
-   ```python
-# QGIS Server Backend
-tiles_directory = os.path.join(PROJECT_ROOT, "qgis_tiles")
-QGIS_SERVER_CONFIG = {
-    'tiles_directory': tiles_directory,
-    'tile_path': tiles_directory + '/%s/%d/%d/%d.png',
-    'legend_path': tiles_directory + '/%s/legend.png',
-    'thumbnail_path': tiles_directory + '/%s/thumbnail.png',
-    'qgis_server_url': 'http://127.0.0.1:9995/cgi-bin/qgis_mapserv.fcgi',
-    'layer_directory': os.path.join(PROJECT_ROOT, "qgis_layer")
-}
    ```
-   Configuration for django-leaflet. Please don't set SRID to None. It will cause an error, see https://github.com/GeoNode/geonode/issues/2267#issuecomment-190591636
-   ```python
-LEAFLET_CONFIG = {
-    'TILES': [
-        # Find tiles at:
-        # http://leaflet-extras.github.io/leaflet-providers/preview/
+sudo useradd -r -s /bin/false inasafe-headless
+sudo usermod -aG www-data inasafe-headless
+sudo chown -R inasafe-headless DEPLOY_OUTPUT_DIR
+   ```
 
-        # Map Quest
-        ('Map Quest',
-         'http://otile4.mqcdn.com/tiles/1.0.0/osm/{z}/{x}/{y}.png',
-         'Tiles Courtesy of <a href="http://www.mapquest.com/">MapQuest</a> '
-         '&mdash; Map data &copy; '
-         '<a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'),
-        # Stamen toner lite.
-        # ('Watercolor',
-        #  'http://{s}.tile.stamen.com/watercolor/{z}/{x}/{y}.png',
-        #  'Map tiles by <a href="http://stamen.com">Stamen Design</a>, \
-        #  <a href="http://creativecommons.org/licenses/by/3.0">CC BY 3.0</a> &mdash; Map data &copy; \
-        #  <a href="http://openstreetmap.org">OpenStreetMap</a> contributors, \
-        #  <a href="http://creativecommons.org/licenses/by-sa/2.0/">CC-BY-SA</a>'),
-        # ('Toner Lite',
-        #  'http://{s}.tile.stamen.com/toner-lite/{z}/{x}/{y}.png',
-        #  'Map tiles by <a href="http://stamen.com">Stamen Design</a>, \
-        #  <a href="http://creativecommons.org/licenses/by/3.0">CC BY 3.0</a> &mdash; Map data &copy; \
-        #  <a href="http://openstreetmap.org">OpenStreetMap</a> contributors, \
-        #  <a href="http://creativecommons.org/licenses/by-sa/2.0/">CC-BY-SA</a>'),
-    ],
-    'PLUGINS': {
-        'esri-leaflet': {
-            'js': 'lib/js/esri-leaflet.js',
-            'auto-include': True,
-        },
-        'leaflet-fullscreen': {
-            'css': 'lib/css/leaflet.fullscreen.css',
-            'js': 'lib/js/Leaflet.fullscreen.min.js',
-            'auto-include': True,
-        },
-    },
-    'SRID': 3857
-}
-```
+6. Run celery worker for InaSAFE Headless as inasafe-headless user. Execute it on [root] folder (to find run-env-linux.sh).
+
+   ```
+sudo apt-get install xvfb
+sudo su inasafe-headless
+source run-env-linux.sh /usr
+xvfb-run -a --server-args="-screen 0, 1024x768x24" celery -A headless.celery_app worker -Q inasafe-headless -l info
+   ```
+
+## B. GeoSAFE in Geonode
+
+1. Go to root folder that contains the geonode repo. Clone geosafe django app. This will create geosafe folder with the same level as geonode folder and manage.py script.
+
+   ```
+git clone https://github.com/kartoza/geosafe.git
+cd geosafe
+git checkout v0.1.1
+   ```
+
+2. Create geosafe settings by copying it from local_settings.sample.py in geosafe folder. From the root folder of geosafe repo. Use local_settings.sample.py as template. File result would be local_settings.py in the same folder
+
+   ```
+cp local_settings.sample.py local_settings.py
+   ```
+
+   Set this variable:
+
+   ```
+BROKER_URL='redis://localhost:6379/0'
+GEONODE_BASE_URL=(The URL for this geonode instance, accessible from public network. Ends with slash /)
+   ```
+
+4. Import this settings (geosafe/local_settings.py) in the last line of geonode's local_settings.py. That way, this settings will be included when geonode settings is initialized. Add this following line to [geonode repo]/geonode/geonode/local_settings.py
+
+   ```
+from geosafe.local_settings import *
+   ```
+
+5. Create Geosafe-InaSAFE Headless settings by copying it from tasks/headless/celeryconfig_sample.py in geosafe folder. You might use this file as ansible template. Replace BROKER_URL value with previous ansible variable.
+
+   ```
+cp tasks/headless/celeryconfig_sample.py tasks/headless/celeryconfig.py
+   ```
+
+6. After this, GeoSAFE will be included in django, when geonode is started. Restart Geonode to apply settings. From geonode repo folder.
+
+   ```
+paver stop_django
+paver start_django
+   ```
+
+7. Run celery worker for geonode (and geosafe). Run it from geonode repo root directory (where there is geonode, geosafe, and manage.py file)
+
+   ```
+celery -A geosafe worker -l info -Q default,cleanup,email,delete,geosafe
+   ```
