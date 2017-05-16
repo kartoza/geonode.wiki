@@ -90,8 +90,8 @@ Restart the container and test this following url: 'http://localhost:9003/?SERVI
 
 ### Mount QGIS folder locations
 
-The next step is to mount the path where GeoNode used to store QGIS Layer. The default location is on [geonode]/geonode/qgis_layer (layer location) and [geonode]/geonode/qgis_tiles (caching). These location needs to be able to be accessed by QGIS Server directly, so give read and write permission for this folder.
-To mount this to QGIS Server, we need to use a path convention so that both QGIS Server and GeoNode appears to have seen the same path location. For example, in the default geonode service provided in docker-compose.yml, [geonode] directory was mounted to /usr/src/app. That means, we can use the following docker-compose volumes for qgis-server:
+The next step is to mount the path where GeoNode used to store QGIS Layer. The default location is on `[geonode]/geonode/qgis_layer` (layer location) and `[geonode]/geonode/qgis_tiles` (caching). These location needs to be able to be accessed by QGIS Server directly, so give read and write permission for this folder.
+To mount this to QGIS Server, we need to use a path convention so that both QGIS Server and GeoNode appears to have seen the same path location. For example, in the default geonode service provided in docker-compose.yml, `[geonode]` directory was mounted to /usr/src/app. That means, we can use the following docker-compose volumes for qgis-server:
 
 ```
 qgis-server:
@@ -146,7 +146,7 @@ qgis-server:
 
 ## GeoNode configuration
 
-We need to comment out 'geonode.geoserver' and use 'geonode.qgis_server' instead in INSTALLED_APPS. Sample configuration can be seen in folder: geonode/local_settings.py.qgis.sample
+We need to comment out 'geonode.geoserver' and use 'geonode.qgis_server' instead in INSTALLED_APPS. Sample configuration can be seen in folder: `geonode/local_settings.py.qgis.sample`
 
 ```
 import os
