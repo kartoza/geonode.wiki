@@ -1,13 +1,16 @@
 # QGIS Server Backend Configuration
 
-The fastest way to get QGIS Server backend setup is by using docker recipe.
-An example of orchestration can be seen here: [docker-geosafe](https://github.com/kartoza/docker-geosafe).
-This article will explain the necessary step to setup GeoNode server with QGIS Server backend.
+The fastest way to get the QGIS Server backend set up is by using a docker recipe.
+An example orchestration can be seen here: [docker-geosafe](https://github.com/kartoza/docker-geosafe). That sets up GeoNode with QGIS backend along with the GeoSAFE app. 
+
+This article takes you through the steps to set up GeoNode server with QGIS Server backend in a step-by-step fashion, from QGIS server through to GeoNode+QGIS. 
 
 ## QGIS Server setup
 
-To get QGIS Server running easily, we can use existing docker images.
-For more in depth article about QGIS Server itself, you can go here: [QGIS As OGC Server](http://docs.qgis.org/2.14/en/docs/user_manual/working_with_ogc/ogc_server_support.html).
+To get QGIS Server running easily, we can use existing docker images. 
+
+For a more in depth article about QGIS Server itself, you can go here: [QGIS As OGC Server](http://docs.qgis.org/2.14/en/docs/user_manual/working_with_ogc/ogc_server_support.html).
+
 You can use the following docker-compose entry to add qgis-server services (modify accordingly).
 
 ```
@@ -27,9 +30,9 @@ qgis-server:
     network_mode: "bridge"
 ```
 
-Above yaml configuration will spawn the bare minimum of QGIS Server backend. Next, we have to add some more configuration to mount necessary volumes, depending on your configuration.
+The above yaml configuration will spawn the bare minimum QGIS Server backend. Next, we have to add some more configuration to mount necessary volumes, depending on your configuration.
 
-To test that QGIS Server is running, you can try access it via HTTP. To be able to access it easily in your local machine, expose 80 port to another port in your local machine.
+To test that QGIS Server is running, you can try to access it via HTTP. To be able to access it easily in your local machine and so it doesn't conflict with any other service running on port 80, expose container port 80 to a different local port.
 
 ```
 qgis-server:
@@ -51,7 +54,7 @@ qgis-server:
       - '9003:80'
 ```
 
-To access it, just use 'localhost:9003' as the url. The following messages should appear:
+To access it, just go to 'http://localhost:9003' in your browser. The following messages should appear:
 
 ```
 <ServiceExceptionReport xmlns="http://www.opengis.net/ogc" version="1.3.0">
@@ -61,8 +64,7 @@ To access it, just use 'localhost:9003' as the url. The following messages shoul
 
 ### OTF Project
 
-OTF Project is a QGIS Server plugin needed to support QGIS Server as GeoNode backend. You can get the plugin here:
-https://github.com/kartoza/otf-project. To install the plugin, we need to mount the code to QGIS_PLUGINPATH location. Let's suppose the directory that contains OTF Project is [otf-project], then we add volumes mounting option to our docker-compose configuration:
+OTF Project is a QGIS Server plugin needed to support QGIS Server as a GeoNode backend. You can get the plugin here: https://github.com/kartoza/otf-project. To install the plugin, we need to mount the code at the QGIS_PLUGINPATH location. Let's suppose the directory that contains OTF Project is [otf-project], then we add volumes mounting option to our docker-compose configuration:
 
 ```
 qgis-server:
@@ -90,8 +92,9 @@ Restart the container and test this following url: 'http://localhost:9003/?SERVI
 
 ### Mount QGIS folder locations
 
-The next step is to mount the path where GeoNode used to store QGIS Layer. The default location is on `[geonode]/geonode/qgis_layer` (layer location) and `[geonode]/geonode/qgis_tiles` (caching). These location needs to be able to be accessed by QGIS Server directly, so give read and write permission for this folder.
-To mount this to QGIS Server, we need to use a path convention so that both QGIS Server and GeoNode appears to have seen the same path location. For example, in the default geonode service provided in docker-compose.yml, `[geonode]` directory was mounted to /usr/src/app. That means, we can use the following docker-compose volumes for qgis-server:
+The next step is to mount the path that GeoNode uses to store QGIS Layers. The default location is on `[geonode]/geonode/qgis_layer` (layer location) and `[geonode]/geonode/qgis_tiles` (cached TMS layers). These locations need to be accessible to QGIS Server directly, so give read and write permission for docker to this folder.
+
+To mount this to QGIS Server, we need to use a path convention so that both QGIS Server and GeoNode see the same path location. For example, in the default geonode service provided in docker-compose.yml, `[geonode]` directory was mounted to /usr/src/app. That means we can use the following docker-compose volumes for qgis-server:
 
 ```
 qgis-server:
@@ -118,7 +121,7 @@ qgis-server:
 
 ### Log file
 
-If needed, you can mount log location too, so it can be viewed directly in your local machine.
+If needed, you can mount the log location too, so it can be viewed directly in your local machine.
 
 ```
 qgis-server:
@@ -143,10 +146,11 @@ qgis-server:
       # exposing port 80 to 9003 in your local machine
       - '9003:80'
 ```
+So now we have QGIS server, which can stand on its own, but what we really want is GeoNode on top. Below is an explanation of what needs to happen in the GeoNode settings but there are also other parts of GeoNode that behave differently with the QGIS backend. To get these you need to use GeoNode from this repository (https://github.com/kartoza/geonode) until it is merged upstream. Also, you can't currently use any of the GeoNode installation methods described in the [README](https://github.com/kartoza/geonode/blob/master-qgis_server/README.rst). You need to use the (very simple) Ansible/docker-compose method described in https://github.com/kartoza/docker-geosafe/blob/develop/README.md (as of 24 May 2017 that describes using docker-compose to install GeoNode-QGIS-GeoSAFE but in a few days it will be updated with Ansible options to install GeoNode-QGIS OR GeoNode-QGIS-GeoSAFE
 
 ## GeoNode configuration
 
-We need to comment out 'geonode.geoserver' and use 'geonode.qgis_server' instead in INSTALLED_APPS. Sample configuration can be seen in folder: `geonode/local_settings.py.qgis.sample`
+In GeoNode settings we need to comment out 'geonode.geoserver' and use 'geonode.qgis_server' instead in INSTALLED_APPS. A sample configuration can be seen in folder: `geonode/local_settings.py.qgis.sample`
 
 ```
 import os
@@ -227,3 +231,7 @@ SKIP_GEOSERVER_TEST = on_travis
 ```
 
 At the moment, QGIS Server Backend only supports leaflet layer preview library. Save this configuration as 'local_settings.py' so it gets loaded by GeoNode's settings.py
+
+This diagram shows the GeoNode-QGIS-GeoSAFE deployment options and current activities (May 24 2017)
+
+![](images/geonode-qgis-geosafe_deployment.png)
