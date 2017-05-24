@@ -234,4 +234,4 @@ At the moment, QGIS Server Backend only supports leaflet layer preview library. 
 
 This diagram shows the GeoNode-QGIS-GeoSAFE deployment options and current activities (May 24 2017)
 
-![](images/geonode-qgis-geosafe_deployment.png)
+[[images/geonode-qgis-geosafe_deployment.png]]
