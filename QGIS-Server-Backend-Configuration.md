@@ -146,7 +146,10 @@ qgis-server:
       # exposing port 80 to 9003 in your local machine
       - '9003:80'
 ```
-So now we have QGIS server, which can stand on its own, but what we really want is GeoNode on top. Below is an explanation of what needs to happen in the GeoNode settings but there are also other parts of GeoNode that behave differently with the QGIS backend. To get these you need to use GeoNode from this repository (https://github.com/kartoza/geonode) until it is merged upstream. Also, you can't currently use any of the GeoNode installation methods described in the [README](https://github.com/kartoza/geonode/blob/master-qgis_server/README.rst). You need to use the (very simple) Ansible/docker-compose method described in https://github.com/kartoza/docker-geosafe/blob/develop/README.md (as of 24 May 2017 that describes using docker-compose to install GeoNode-QGIS-GeoSAFE but in a few days it will be updated with Ansible options to install GeoNode-QGIS OR GeoNode-QGIS-GeoSAFE
+
+# GeoNode
+
+So now we have QGIS server, which can stand on its own, but what we really want is GeoNode on top. Below is an explanation of what needs to happen in the GeoNode settings but there are also other parts of GeoNode that behave differently with the QGIS backend. To get these you need to use GeoNode from [this repository](https://github.com/kartoza/geonode) until it is merged upstream. Also, you can't currently use any of the GeoNode installation methods described in the [README](https://github.com/kartoza/geonode/blob/master-qgis_server/README.rst). You need to use the (very simple) Ansible/docker-compose method described in https://github.com/kartoza/docker-geosafe/blob/develop/README.md (as of 24 May 2017 that describes using docker-compose to install GeoNode-QGIS-GeoSAFE but in a few days it will be updated with Ansible options to install GeoNode-QGIS OR GeoNode-QGIS-GeoSAFE
 
 ## GeoNode configuration
 
@@ -231,6 +234,8 @@ SKIP_GEOSERVER_TEST = on_travis
 ```
 
 At the moment, QGIS Server Backend only supports leaflet layer preview library. Save this configuration as 'local_settings.py' so it gets loaded by GeoNode's settings.py
+
+## Which GeoNode (and GeoSAFE) branches to use for your installation?
 
 This diagram shows the GeoNode-QGIS-GeoSAFE deployment options and current activities (May 24 2017)
 
